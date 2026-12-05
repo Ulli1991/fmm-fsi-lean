@@ -3,3 +3,6 @@
 *.olean
 *.ilean
 *.trace
+tools/fmm/fmm_ref
+tools/fmm/fmm_sph
+tools/fmm/harm_test

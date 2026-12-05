@@ -2,7 +2,9 @@
 
 Self-contained, machine-checked Lean 4 formalization (**18 theorems, zero `sorry`, zero `Classical.choice`, zero external Mathlib dependencies**) of the mathematical foundations for coupling a conservative **Fast Multipole Method (FMM)** to Chin (1997) / Rantala et al. (2021, 2023) **4th-order Forward Symplectic Integrators (`FSI`)** and **Hierarchical Hamiltonian Splitting (`HHS-FSI`)** in `rumi-cpp`.
 
-Companion mathematical notes & numerical verification: `rumi-cpp/docs/FMM_FSI_MATH.md`.
+Companion mathematical derivations & standalone harmonic prototypes:
+- [docs/FMM_FSI_MATH.md](docs/FMM_FSI_MATH.md) — Self-contained proofs of Theorems 1–6 (Chin `4A` BCH, curl vs symplecticity, MAC switching defects, center-of-mass vs geometric-center solid harmonics, and Rantala Pass-2 dipole decomposition).
+- `tools/fmm/` (`harmonics.h`, `harm_test.cpp`, `fmm_sph.cpp`, `fmm_ref.cpp`) — Standalone solid-harmonic recurrences, rotation/translation identity checks, and reference FMM prototypes.
 
 ---
 
