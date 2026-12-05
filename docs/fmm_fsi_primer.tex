@@ -1,0 +1,235 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=0.58in,top=0.48in,bottom=0.52in]{geometry}
+\usepackage{amsmath}
+\DeclareMathSizes{10}{10}{7}{7}
+\DeclareMathSizes{9}{10}{7}{7}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.2pt}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{4.5pt plus 1.5pt minus 1.5pt}%
+  \setlength{\belowdisplayskip}{4.5pt plus 1.5pt minus 1.5pt}%
+  \setlength{\abovedisplayshortskip}{2pt plus 1pt}%
+  \setlength{\belowdisplayshortskip}{3pt plus 1pt}%
+}
+
+\newcommand{\mvec}[1]{\mbox{\textbf{#1}}}
+\newcommand{\bx}{\mvec{x}}
+\newcommand{\bv}{\mvec{v}}
+\newcommand{\bp}{\mvec{p}}
+\newcommand{\ba}{\mvec{a}}
+\newcommand{\bg}{\mvec{g}}
+\newcommand{\bd}{\mvec{d}}
+\newcommand{\bF}{\mvec{F}}
+\newcommand{\bz}{\mvec{z}}
+\newcommand{\bR}{\mvec{R}}
+\newcommand{\bzero}{\mvec{0}}
+\newcommand{\bI}{\mvec{I}}
+\newcommand{\bH}{\mvec{H}}
+\newcommand{\bT}{\mvec{T}}
+\newcommand{\bG}{\mvec{G}}
+\newcommand{\by}{\mvec{y}}
+\newcommand{\cO}{\mathcal{O}}
+\newcommand{\code}[1]{{\normalfont\texttt{#1}}}
+\newcommand{\subsec}[1]{\vspace{4pt}\noindent\textbf{#1}\par\vspace{1pt}}
+\newcommand{\secbar}[1]{\vspace{6pt}\noindent{\large\textbf{#1}}\par\vspace{2pt}\hrule\vspace{3pt}}
+
+\newcommand{\keybox}[1]{%
+  \vspace{2pt}\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{%
+  #1}}\vspace{2pt}%
+}
+
+\begin{document}
+
+\begin{center}
+  {\Large \textbf{Fourth-Order Force-Gradient Integration with the Fast Multipole Method}}\\[3pt]
+  {\normalsize \textbf{A Physical \& Mathematical Primer on What Works, Why Barnes--Hut Fails, and How \code{RUMI++} Solves It}}\\[2pt]
+  {\small Companion Note to \texttt{rumi-cpp} and \texttt{fmm-fsi-lean} \quad$\cdot$\quad December 2026}
+\end{center}
+\vspace{-4pt}\hrule\vspace{5pt}
+
+\secbar{1. How 4th-Order Force-Gradient Splitting (FSI) Works---and Where the Curl Trap Hides}
+
+Consider an $N$-body system with positions $\bx_i$, momenta $\bp_i = m_i \bv_i$, kinetic energy $T(\bp) = \sum_i |\bp_i|^2/(2 m_i)$, and position-dependent forces $\bF_i(\bx) = m_i \ba_i(\bx)$. Any observable $\psi(\bx,\bp)$ evolves under $L = L_T + L_F$, with drift $L_T = \sum_i \bv_i \cdot \partial_{\bx_i}$ and kick $L_F = \sum_i m_i \ba_i(\bx) \cdot \partial_{\bp_i}$.
+Standard 2nd-order leapfrog ($\exp(\tfrac{h}{2}L_F)\exp(h L_T)\exp(\tfrac{h}{2}L_F)$) has $\cO(h^3)$ local error because $[L_T, L_F] \neq 0$, while Yoshida's 4th-order composition requires a \emph{negative} middle substep ($\approx -1.70\,h$) that amplifies error by $\sim 10\times$.
+
+\textbf{Chin (1997) / Suzuki (1995) Forward Scheme 4A.} Using five \emph{strictly positive} stages ($\frac{h}{6}$ kick, $\frac{h}{2}$ drift, $\frac{2h}{3}$ kick, $\frac{h}{2}$ drift, $\frac{h}{6}$ kick), Baker--Campbell--Hausdorff (BCH) expansion cancels \emph{every} degree-3 commutator except one:
+\begin{equation}
+  \exp(\tfrac{h}{6}L_F)\exp(\tfrac{h}{2}L_T)\exp(\tfrac{2h}{3}L_F)\exp(\tfrac{h}{2}L_T)\exp(\tfrac{h}{6}L_F)
+  = \exp\!\left(h(L_T + L_F) - \frac{h^3}{72}\,[L_F,\,[L_T, L_F]] + \cO(h^5)\right).
+  \label{eq:bch_unmod}
+\end{equation}
+Why does $[L_T,[L_T,L_F]]$ vanish automatically without touching the drifts? Because our choice of weights ($\frac{1}{6}, \frac{1}{2}, \frac{2}{3}, \frac{1}{2}, \frac{1}{6}$) satisfies $\frac{1}{6}\cdot 0^2 + \frac{2}{3}\cdot (\frac{1}{2})^2 + \frac{1}{6}\cdot 1^2 = \frac{1}{3} = \int_0^1 t^2\,\mathrm{d}t$ (Simpson's quadrature rule!). Thus, adding $+\frac{h^3}{72}[L_F,[L_T,L_F]]$ to the middle kick eliminates \emph{all} 31 non-commuting operator words through $\cO(h^4)$, \textbf{even if $\bF(\bx)$ is non-conservative} (Theorem 1a).
+
+\textbf{What is $[L_F,[L_T,L_F]]$ physically?} Because $\ba_i(\bx)$ depends only on positions $\bx$ (never on momenta $\bp$), every second-order derivative $\partial^2_{xp}\psi$ and $\partial^2_{pp}\psi$ cancels out when expanding $[L_F,[L_T,L_F]]\psi$ (Theorem 1b):
+\begin{equation}
+  [L_F,\,[L_T, L_F]]\,\psi = 2 \sum_{i=1}^N m_i \!\left(\sum_{j=1}^N \frac{\partial \ba_i}{\partial \bx_j}\,\ba_j\right)\!\cdot \frac{\partial \psi}{\partial \bp_i}.
+  \label{eq:double_comm}
+\end{equation}
+That is just a pure velocity kick! During the middle $\frac{2h}{3}$ kick, the true 4th-order BCH acceleration on particle $i$ is
+\begin{equation}
+  \widetilde{\ba}_i^{\mathrm{BCH}}(\bx) = \ba_i(\bx) + \frac{h^2}{24}\sum_{j=1}^N \frac{\partial \ba_i}{\partial \bx_j}\,\ba_j(\bx)
+  = \ba_i(\bx) + \frac{h^2}{24 m_i}\sum_{j=1}^N \underbrace{\frac{\partial \bF_i}{\partial \bx_j}}_{\mbox{forward } D\bF}\,\ba_j(\bx).
+  \label{eq:chin_fwd}
+\end{equation}
+Physically, $\sum_j (\partial_j\ba_i)\ba_j$ measures how much force $\ba_i$ changes when every star $j$ accelerates along $\ba_j$.
+
+\textbf{The Curl Trap (Forward Jacobian vs.\ Rantala's Modified Potential).} In Hamiltonian mechanics (Rantala et al.\ 2021, FROST), we obtain the middle kick from the scalar modified potential $\widetilde{U}(\bx) = U(\bx) - \frac{h^2}{24}\,W(\bx)$ with $W(\bx) \equiv \frac{1}{2}\sum_{j=1}^N m_j\,|\ba_j(\bx)|^2$. Differentiating $W(\bx)$ with respect to $\bx_i$ puts $i$ in the \emph{denominator} and $j$ in the \emph{numerator}:
+\begin{equation}
+  \widetilde{\ba}_i^{\mathrm{pot}}(\bx) \equiv -\frac{1}{m_i}\nabla_i\widetilde{U}(\bx)
+  = \ba_i(\bx) + \frac{h^2}{24 m_i}\nabla_i W(\bx)
+  = \ba_i(\bx) + \frac{h^2}{24 m_i}\sum_{j=1}^N \underbrace{\left(\frac{\partial \bF_j}{\partial \bx_i}\right)^{\!\top}}_{\mbox{transpose } (D\bF)^\top}\ba_j(\bx).
+  \label{eq:rantala_pot}
+\end{equation}
+Subtracting Eq.~\eqref{eq:rantala_pot} from Eq.~\eqref{eq:chin_fwd} exposes the fundamental identity governing approximate force solvers in FSI:
+\begin{equation}
+  \widetilde{\ba}_i^{\mathrm{BCH}}(\bx) - \widetilde{\ba}_i^{\mathrm{pot}}(\bx)
+  = \frac{h^2}{24 m_i}\sum_{j=1}^N \!\left[\frac{\partial \bF_i}{\partial \bx_j} - \left(\frac{\partial \bF_j}{\partial \bx_i}\right)^{\!\top}\right]\ba_j(\bx).
+  \label{eq:curl_defect}
+\end{equation}
+
+\keybox{\textbf{Takeaway 1 (Why Zero Force Curl Is Non-Negotiable for FSI):}
+\begin{enumerate}
+  \item \textbf{4th-order accuracy:} Rantala's gradient kick \eqref{eq:rantala_pot} matches the exact BCH commutator \eqref{eq:chin_fwd} \emph{if and only if} $\partial_j\bF_i = (\partial_i\bF_j)^\top$, i.e.\ $\bF(\bx) = -\nabla U(\bx)$ has \textbf{zero curl}. Any non-conservative force error (curl $\neq 0$) leaves an uncancelled $\cO(h^3\|\nabla\times\bF\|)$ error per step, degrading global convergence from 4th order to 2nd order.
+  \item \textbf{Canonical symplecticity ($D\Phi^\top J D\Phi = J$):} A kick $(\bx,\bp) \mapsto (\bx,\bp + \alpha\bF(\bx))$ is canonically symplectic \emph{if and only if} $D\bF = (D\bF)^\top$ (Theorem 4). Chin (2005)'s finite-difference shortcut $\bF_{\mathrm{Chin}}(\bx) = \bF(\bx + \tau\ba(\bx))$ avoids Hessians, but its Jacobian $-H + \tau\widetilde{H}M^{-1}H$ has antisymmetric part $\tau(H M^{-1}\widetilde{H} - \widetilde{H}M^{-1}H) \neq 0$, breaking symplecticity and causing secular energy drift over thousands of orbits.
+\end{enumerate}}
+
+\newpage
+\secbar{2. Why Barnes--Hut Trees Fail on HHS-FSI---and How Fixed-Box Dual-Tree FMM Fixes It}
+
+Why can't we simply plug a standard Barnes--Hut octree (\texttt{USE\_TREE}) into 4th-order hierarchical \texttt{HHS-FSI}? Four independent mechanisms break down at once:
+
+\subsec{2.1 Failure Mode A: Particle--Cell ($i \leftarrow B$) Asymmetry Breaks Newton's 3rd Law \& HHS Splitting}
+Barnes--Hut walks the tree independently for each target star $i$, opening source cell $B$ unless $r_B < \theta\,|\bx_i - \bz_B|$. Star $i \in A$ may accept cell $B$'s monopole while star $j \in B$ opens cell $A$ into leaves. Thus $\bF_{i\leftarrow j} \neq -\bF_{j\leftarrow i}$ ($\sum_i m_i \ba_i \neq \bzero$), and \emph{there exists no scalar potential $U_{\mathrm{BH}}(\bx)$} whose gradient is $\bF_{\mathrm{BH}}$. Worse, hierarchical Hamiltonian splitting (\texttt{HHS}, Rantala et al.\ 2023) partitions stars into Slow ($S$) and Fast ($F$) subsets and requires a single symmetric cross-potential $U_{SF}(\bx_S,\bx_F)$ so slow kicks on $F$ and fast kicks on $S$ conserve momentum and shadow energy across substeps.
+
+\textbf{FMM Fix:} Dual-tree FMM tests the multipole acceptance criterion (MAC) symmetrically on \textbf{cell pairs} $(A,B)$,
+\begin{equation}
+  r_A + r_B < \theta\,|\bz_A - \bz_B| \quad \mbox{and} \quad |\bz_A - \bz_B| - r_A - r_B > r_{\min},
+  \label{eq:mac}
+\end{equation}
+and truncates the solid-harmonic cell--cell interaction energy $U_{AB}^{(p)}$ at \textbf{symmetric total polynomial degree} $n + k \le p$:
+\begin{equation}
+  U_{AB}^{(p)}(\bx) = -G \sum_{n + k \le p} \sum_{m=-n}^n \sum_{l=-k}^k
+  M_n^m(A)\; T_{n+k}^{m+l}(\bz_A - \bz_B)\; M_k^l(B).
+  \label{eq:u_ab}
+\end{equation}
+Because $(A\leftarrow B)$ and $(B\leftarrow A)$ differentiate the \emph{exact same} symmetric bilinear form $U_{AB}^{(p)}$, action equals minus reaction cell-pair by cell-pair ($\sum_i m_i \ba_i = \bzero$ to $\sim 10^{-16}$ without ad-hoc momentum corrections), including across bipartite Slow--Fast splits $S \leftrightarrow F$.
+
+\subsec{2.2 Failure Mode B: Moving Centers of Mass Create a Hidden Boundary-Shell Curl}
+Even in a symmetric cell--cell FMM, traditional astrophysics codes (e.g.\ Dehnen 2002's CoM tree) expand multipoles around each cell's \textbf{center of mass} $\bz_A(\bx) = \frac{1}{M_A}\sum_{a\in A} m_a \bx_a$. Look carefully at what happens when the L2P kernel evaluates $\bF_{i}^{\mathrm{L2P}}$: it differentiates the local offset $\by_i = \bx_i - \bz_A$ with respect to $\bx_i$ \emph{while treating $\bz_A$ as constant}, ignoring $\frac{\partial \bz_A}{\partial \bx_i} = \frac{m_i}{M_A}\bI$!
+
+Does ignoring $\partial \bz_A/\partial \bx_i$ ruin all multipole orders, or do terms cancel? By induction on $p$ (Theorem 3 in \texttt{fmm-fsi-lean}), differentiating $\bR_{AB} = \bz_A - \bz_B$ shifts degree $(n,k) \to (n+k+1)$, whereas differentiating $\by_a = \bx_a - \bz_A$ lowers $n \to n-1$, producing the exact same sum over $0 \le n' + k \le p - 1$ with opposite sign! \textbf{Every interior multipole shell $n + k < p$ telescopes to zero}, leaving \emph{strictly} the outer degree-$p$ truncation boundary shell:
+\begin{equation}
+  -\nabla_i U_{AB}^{(p)}(\bx) - \bF_{i,A\leftarrow B}^{\mathrm{L2P}}(\bx)
+  = \frac{m_i}{M_A}\,G \sum_{n + k = p} \mbox{(degree-$p$ boundary multipole gradient)} = \cO(\theta^{p+1}) \neq \bzero.
+  \label{eq:com_curl}
+\end{equation}
+Remarkably, total cell momentum still cancels ($\sum_{i\in A}\bF_i^{\mathrm{L2P}} + \sum_{j\in B}\bF_j^{\mathrm{L2P}} = \bzero$), which is why 2nd-order leapfrog users never notice Eq.~\eqref{eq:com_curl}---but in 4th-order FSI, this $\cO(\theta^{p+1})$ curl enters Eq.~\eqref{eq:curl_defect} and breaks symplecticity! (Our \texttt{cofactor} AD test \texttt{planted\_com\_bug} catches this exact $4.4\times 10^{-6}$ curl defect immediately.)
+
+\textbf{FMM Fix (Fixed Geometric Octree Box Centers):} In \texttt{rumi-cpp} (\texttt{geometric\_centers = true}), we snap the root bounding cube to a coarse power-of-two grid ($\Delta_{\mathrm{grid}} \sim L_{\mathrm{box}}/32$ with interior padding) and place $\bz_A$ at the \textbf{geometric center of octant $A$}. Because small particle motions do not move octant centers,
+\begin{equation}
+  \frac{\partial \bz_A}{\partial \bx_i} \equiv \bzero \quad\Longrightarrow\quad
+  \bF_i^{\mathrm{FMM}}(\bx) \equiv -\nabla_i U_{\mathrm{FMM}}^{(p)}(\bx), \qquad
+  \nabla \times \bF^{\mathrm{FMM}} \equiv \bzero \quad \mbox{(to IEEE-754 round-off at every $p$!)}.
+\end{equation}
+
+\subsec{2.3 Failure Modes C \& D: MAC Switching Impulses \& Collisional Binaries}
+\begin{itemize}
+  \item \textbf{MAC boundary crossings:} When stars drift during step $h$, a cell pair $(A,B)$ can cross $r_A + r_B = \theta|\bz_A - \bz_B|$ at time $t_* = \xi h$ ($\xi \in (0,1)$), jumping between M2L and P2P by $[\ba] = \cO(\theta^{p+1})$. Across that hypersurface, the single-step velocity error is $(1 - \xi - W)h\,[\ba]$ ($W \in \{0, \frac{1}{6}, \frac{5}{6}, 1\}$), which cannot vanish for generic $\xi$ (Theorem 2). Barnes--Hut has $p \le 2, \theta \approx 0.7$ ($[\ba] \sim 10^{-2}$), destroying FSI; our FMM runs at $p = 8\text{--}12, \theta = 0.4\text{--}0.5$, pushing $[\ba]$ down to $10^{-9}\text{--}10^{-11}$ (with optional Haar random grid rotations \texttt{FMM\_GRID\_ROTATIONS} averaging residual grid anisotropy).
+  \item \textbf{Unsoftened binaries, triples \& connected components:} Barnes--Hut cannot exclude regularized subsystem partners (\texttt{subsystem\_id >= 0}) or \texttt{HHS\_CC} components (\texttt{cid}) merged inside a cell multipole. Our dual-tree walk enforces $|\bz_A - \bz_B| - r_A - r_B > r_{\min} \ge 2\,r_{\mathrm{ngb,max}}$ and disjoint component intervals $[\mathrm{cid}_{\min}(A),\mathrm{cid}_{\max}(A)] \cap [\mathrm{cid}_{\min}(B),\mathrm{cid}_{\max}(B)] = \{\}$, forcing every close fly-by, binary, triple, and intra-component pair into exact \texttt{fp64} P2P where partner masks apply pairwise.
+\end{itemize}
+
+\newpage
+\secbar{3. How the {\normalsize $\cO(N)$} Analytical Pass-2 FMM Gradient \& Hierarchical HHS Work}
+
+At first glance, evaluating Rantala's force-gradient kick $\bg_i = \frac{1}{m_i}\nabla_i W_S(\bx)$ for
+\begin{equation}
+  W_S(\bx) = \frac{1}{2}\sum_{j=1}^N \chi_S(j)\,m_j\,|\ba_j(\bx)|^2, \qquad
+  \chi_S(j) = \begin{cases} 1 & \mbox{if } j \in S \mbox{ (or flat FSI)},\\ 0 & \mbox{if } j \in F, \end{cases}
+  \label{eq:w_s}
+\end{equation}
+looks intimidating: $\ba_j(\bx)$ is already a sum over all $N$ particles (via P2P + FMM), so differentiating $\sum_j m_j |\ba_j|^2$ naively couples triples of particles! Here is why it collapses cleanly into \textbf{one leaf-local Hessian contraction + one dipole FMM pass} on the exact same frozen octree (Theorem 5):
+
+\subsec{3.1 Splitting Self-Derivative ($j = i$) from Source-Dipole Derivative ($j \neq i$)}
+Under fixed box centers, the FMM acceleration is $\ba_j(\bx) = \sum_{k \neq j} m_k \bG_{\mathrm{FMM}}(\bx_j, \bx_k)$, where the pairwise FMM interaction potential $\psi_{\mathrm{FMM}}(\bx_j - \bx_k)$ depends \emph{only on separation $\bx_j - \bx_k$}. Define its symmetric $3\times 3$ tidal Hessian tensor $\bH_{ij} = \bH_{ji} \equiv G\nabla_i\nabla_j\psi_{\mathrm{FMM}}(\bx_j-\bx_i)$ for $i \neq j$ ($\bH_{ii} \equiv \bzero$). Then:
+\begin{itemize}
+  \item Moving star $i$ changes \emph{another} star $j$'s acceleration ($j \neq i$) by $\dfrac{\partial \ba_j}{\partial \bx_i} = m_i\,\bH_{ij}$ (since $\ba_j = -\nabla_j\Phi_j$ with $\Phi_j = -\sum_{k\neq j} G m_k \psi_{\mathrm{FMM}}(\bx_j-\bx_k)$).
+  \item Moving star $i$ changes \emph{its own} acceleration ($j = i$) by $\dfrac{\partial \ba_i}{\partial \bx_i} = -\sum_{k \neq i} m_k \bH_{ik}$ (by translation invariance: shifting all stars equally changes no forces, so $\frac{\partial \ba_i}{\partial \bx_i} + \sum_{k\neq i}\frac{\partial \ba_i}{\partial \bx_k} = \bzero$!).
+\end{itemize}
+Substituting both pieces into $m_i \bg_i = \sum_j \chi_S(j) m_j \left(\frac{\partial \ba_j}{\partial \bx_i}\right)^{\!\top}\ba_j$ factors $m_i$ out cleanly:
+\begin{equation}
+  \bg_i = \underbrace{\chi_S(i)\,\left(\frac{\partial \ba_i}{\partial \bx_i}\right)\ba_i}_{\mbox{Term 1 (Diagonal $j=i$: leaf $L(c)$ Hessian + P2P)}}
+  \;+\;
+  \underbrace{\sum_{j \neq i} \bH_{ij}\,\bigl(\chi_S(j)\,m_j\,\ba_j\bigr)}_{\mbox{Term 2 (Off-diagonal $j\neq i$: Pass-2 dipole FMM)}}.
+  \label{eq:pass2_split}
+\end{equation}
+
+\subsec{3.2 How Each Term Runs in $\cO(N)$ Inside \code{fmm.cpp}}
+\begin{enumerate}
+  \item \textbf{Pass 1 (Standard Monopole FMM):} Build the octree once, compute $M_n^m$ (\texttt{P2M + M2M}), translate far pairs into leaf local expansions $L_k^l(c)$ (\texttt{M2L + L2L}), and evaluate $\ba_i$ (\texttt{L2P + P2P}).
+  \item \textbf{Term 1 (Zero Extra Tree Passes!):} How does $\ba_i^{\mathrm{far}}(\bx_i) = G\,\nabla_i\!\sum_{k,l} L_k^l(c)\overline{Y_k^l(\bx_i - \bz_c)}$ change when $\bx_i$ moves inside leaf $c$? We simply take the \textbf{second} spatial derivative of $\overline{Y_k^l}$ ($2 \le k \le p$), which lowers degree $k \to k - 2$ into a $3\times 3$ symmetric traceless Hessian ($\mathrm{tr}\,\bH^{\mathrm{far}} = \nabla^2\Phi = 0$!) contracted directly against $\ba_i$.
+  \item \textbf{Term 2 (One Dipole FMM Pass on the Frozen Tree):} Observe what $\sum_{j \in B}\bH_{ij}\bd_j = G\,\nabla_i\sum_{j\in B}(\bd_j \cdot \nabla_j)\frac{1}{|\bx_i - \bx_j|}$ is electrostatically: it is the \textbf{electric field at $\bx_i$ generated by point dipoles $\bd_j = \chi_S(j)\,m_j\,\ba_j$}! So in Pass 2:
+    \begin{itemize}
+      \item \textbf{Dipole P2M:} Seed leaf multipoles with $M_n^m(B) = \sum_{j\in B} (\bd_j \cdot \nabla_j\overline{Y_n^m(\bx_j - \bz_B)})$ for $1 \le n \le p$ ($M_0^0 = 0$: dipoles have zero net charge!).
+      \item \textbf{Identical Tree Walk:} Reuse the \emph{exact same} \texttt{M2M}, Wigner-axial \texttt{M2L}, \texttt{L2L}, and \texttt{L2P} routines!
+      \item \textbf{Combined Near-Field P2P:} For near-neighbor leaves, one fused loop accumulates both $j=i$ and $j\neq i$ via $\sum_j m_j \bT_{\mathrm{near}}(\bx_j - \bx_i)\bigl(\chi_S(j)\ba_j - \chi_S(i)\ba_i\bigr)$, which visibly cancels when $\chi_S\ba$ is uniform!
+    \end{itemize}
+\end{enumerate}
+
+\textbf{Exact Momentum Conservation Even for Asymmetric Slow--Fast Subsets ($S \subset S \cup F$).} Summing $m_i \bg_i$ in Eq.~\eqref{eq:pass2_split} over \emph{all} $i \in S \cup F$ swaps $(i,j)$ and uses $\frac{\partial \ba_j}{\partial \bx_j} = -\sum_{i\neq j} m_i \bH_{ij}$:
+\begin{equation}
+  \sum_{i \in S \cup F} m_i \bg_i
+  = \sum_{j \in S \cup F} \chi_S(j) m_j \!\left(\frac{\partial \ba_j}{\partial \bx_j} + \sum_{i \neq j} m_i \bH_{ij}\right)\ba_j \equiv \bzero \quad\mbox{(exact for \emph{any} subset $S$!)}.
+\end{equation}
+Furthermore, when splitting potential pairs into $U = U_{\mathrm{slow}} + U_{\mathrm{fast}}$ ($A = L_T + L_{F,\mathrm{fast}}$, $B = L_{F,\mathrm{slow}}$), position-only kick operators commute ($[L_{F,\mathrm{slow}}, L_{F,\mathrm{fast}}] = 0$, Theorem 6), so $[B,[L_T + L_{F,\mathrm{fast}}, B]] \equiv [B,[L_T, B]]$: fast sub-hierarchy pairs never pollute the slow FMM gradient kick!
+
+\newpage
+\secbar{4. Exact Solid-Harmonic Recurrences in \code{RUMI++}, Receipts, \& Next Math Steps}
+
+\subsec{4.1 Condensed Reference of the Implemented Solid-Harmonic Basis (\code{fmm\_harmonics.h} \& \code{fmm.cpp})}
+We use Dehnen/Greengard Condon--Shortley-free regular solid harmonics ($0 \le |m| \le n \le p$, stored in compact real form of $(p+1)^2$ doubles per cell using $Y_n^{-m} = (-1)^m \overline{Y_n^m}$):
+\begin{equation}
+  Y_n^m(\bx) = \frac{r^n}{(n+m)!}\,P_n^m(\cos\vartheta)\,\mathrm{e}^{\mathrm{i}m\varphi}, \qquad
+  \frac{1}{|\bx - \by|} = \sum_{n=0}^\infty \sum_{m=-n}^n (-1)^n Y_n^{-m}(\bx)\,I_n^m(\by) \;\Longrightarrow\;
+  \Phi(\bz_c + \by) = \sum_{k=0}^p \sum_{l=-k}^k L_k^l(c)\,\overline{Y_k^l(\by)}.
+\end{equation}
+\begin{center}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{lll}
+\hline
+\textbf{Stage} & \textbf{Exact Algebraic Formula in \code{rumi-cpp}} & \textbf{Cost} \\
+\hline
+Lowering $\nabla\overline{Y_n^m}$ & $\partial_z\overline{Y_n^m} = \overline{Y_{n-1}^m},\; \partial_x\overline{Y_n^m} = \tfrac{1}{2}(\overline{Y_{n-1}^{m-1}} - \overline{Y_{n-1}^{m+1}}),\; \partial_y\overline{Y_n^m} = -\tfrac{\mathrm{i}}{2}(\overline{Y_{n-1}^{m-1}} + \overline{Y_{n-1}^{m+1}})$ & $\cO(1)$ \\
+\texttt{P2M} (Pass 1/2) & $M_n^m(c) = \sum_{k\in c} m_k \overline{Y_n^m}$ \;/\; Pass 2: $\sum_{k\in c} \bd_k \cdot \nabla\overline{Y_n^m}$ & $\cO(N p^2)$ \\
+\texttt{M2M} / \texttt{L2L} & $M_n^m(P) \mathrel{+}= \sum_{k,l} \overline{Y_k^l(\bz_c - \bz_P)}M_{n-k}^{m-l}(c)$;\; $L_q^r(c) \mathrel{+}= \sum_{j,i}\overline{Y_j^i(\bz_c - \bz_P)}L_{q+j}^{r+i}(P)$ & $\cO(N_{\mathrm{cell}} p^4)$ \\
+Wigner \texttt{M2L} & Rotate $\bR \mapsto r\hat{\bz}$ via $R_x(-90^\circ)R_z(-\vartheta)R_x(90^\circ)R_z(-\varphi)$ (Chebyshev $\cos m\varphi$); & $\cO(N_{\mathrm{M2L}} p^3)$ \\
+ & translate axially $B_k^l = \pm\sum_{n=l}^{p-k} (\pm 1)^n \widetilde{M}_n^l\frac{(n+k)!}{r^{n+k+1}}$; rotate back to $L(c)$ & \\
+\texttt{L2P} ($\phi_i, \ba_i, \bH_i\ba_i$) & $\phi_i = \phi_i^{\mathrm{P2P}} - G\sum\mathrm{Re}(L_k^l\overline{Y_k^l})$;\; $\ba_i = \ba_i^{\mathrm{P2P}} + G\sum\mathrm{Re}(L_k^l\nabla\overline{Y_k^l})$;\; $\bH_i$: $k \to k-2$ & $\cO(N p^2)$ \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsec{4.2 Empirical \& Automatic-Differentiation Verification Summary (\code{rumi-cpp})}
+\begin{itemize}
+  \item \textbf{\code{cofactor} Automatic Differentiation (\code{.cofactor/checks/fmm\_fsi}):} Extracts 11 source blocks \emph{verbatim} from \texttt{fmm\_harmonics.h}, \texttt{fmm\_p2p.h}, \texttt{fmm.cpp}, and \texttt{constants.h}. Verifies to $< 10^{-13}$ relative error that: (a) $\nabla\overline{Y_n^m}$ matches AD; (b) leaf Hessian matches $(D\ba^{\mathrm{L2P}})^\top\ba$ with $\mathrm{tr}\,\bH = 0$; (c) $\bF_i^{\mathrm{FMM}} = -\nabla_i U_{\mathrm{FMM}}$ and curl $\equiv \bzero$; (d) Pass-2 $\bg_i$ matches $\frac{1}{m_i}\nabla_i W_S$ for both flat FSI and Slow--Fast \texttt{HHS}; and (e) the full $6N\times 6N$ 5-stage map satisfies $D\Phi^\top J_m D\Phi = J_m$. Planting CoM centers, a sign flip in the leaf Hessian, or Chin's shifted kick immediately trips \texttt{FAIL}.
+  \item \textbf{Collisional $N = 65{,}536$ Kroupa Star Cluster ($20\%$ Primordial Binaries, 8 Cores, $p = 8, \theta = 0.5$):}
+    \begin{itemize}
+      \item End-to-end runtime dropped from \textbf{190.21 s} (Direct $\cO(N^2)$) to \textbf{9.84 s} (\textbf{19.3$\times$ faster}; \texttt{setup\_forces}: $25.9\,\mathrm{s} \to 0.45\,\mathrm{s}$).
+      \item Relative energy error held at $|\Delta E / E_0| = 1.03\times 10^{-10}$ (\textbf{$4.78\times 10^{-12}$} with \texttt{FLYBY\_CM\_VELOCITY = true}), with \texttt{0-ulp} bitwise agreement between 1-rank OpenMP and multi-rank MPI.
+    \end{itemize}
+\end{itemize}
+
+\subsec{4.3 What Would Turn the Math Side into a Strong Methods Paper (Greengard / \emph{JCP} Caliber)}
+Right now \texttt{fmm-fsi-lean} machine-checks the \emph{algebraic} skeleton (31-word non-commutative BCH, $N$-DOF Liouville curl gap, 1D CoM Taylor boundary-shell telescoping, $2n\times 2n$ block symplecticity, and Pass-2 dipole/Hessian index splitting). Before pitching the theory externally as numerical analysis, three concrete 3D analytical results will make the story airtight:
+\begin{enumerate}
+  \item \textbf{Sharp 3D Solid-Harmonic Error Bound for Pass-2 Dipole + Leaf Hessian:} Starting from the 3D Laplace addition theorem $\frac{1}{|\bx - \by|} = \sum_{n=0}^\infty \cdots$ for $(r_A + r_B)/|\bz_A - \bz_B| \le \theta < 1$, prove the explicit operator bound
+  \begin{equation*}
+    \bigl\|\bg_i^{\mathrm{exact}} - \bg_i^{\mathrm{FMM},(p)}\bigr\|
+    \;\le\; C\,\frac{(p+1)(p+2)}{(|\bz_A - \bz_B| - r_A - r_B)^2}\,\theta^{p+1}\,\|\ba\|_\infty,
+  \end{equation*}
+  explaining analytically why Pass-2 gradient error carries one extra polynomial factor of $(p+1)$ over Pass-1 force error (matching our measured convergence slopes in \texttt{fmm\_test.cpp}) while entering the step multiplied by $h^2/24$.
+  \item \textbf{Full 3D Solid-Harmonic Proof of Theorem 3 (CoM Curl Telescoping):} Lift Eq.~\eqref{eq:com_curl} from 1D multi-indices directly to 3D solid harmonics $Y_n^m$ using the exact lowering identity $\nabla\overline{Y_n^m}$ in Table 4.1, showing in closed spherical form that every shell $n + k \le p - 1$ cancels identically and writing the exact 3D vector curl $\nabla_j\times\bF_i^{\mathrm{CoM}}$ on the $n + k = p$ sphere.
+  \item \textbf{Backward Error / Modified-Hamiltonian Bound Across Rare MAC Crossings:} Combine the smooth fixed-box shadow Hamiltonian $\widetilde{H}^{(p)} = H_{\mathrm{FMM}}^{(p)} + \cO(h^4)$ on each MAC cell domain with Theorem 2's $\cO(h\,\theta^{p+1})$ boundary jump rate to predict the random-walk floor $\sigma(\Delta E/E_0) \propto N_{\mathrm{switch}}^{1/2}\,h\,\theta^{p+1}$ as a function of $(p, \theta, h)$---and compare that analytic formula directly against cluster runs in \texttt{rumi-cpp}.
+\end{enumerate}
+
+\end{document}
