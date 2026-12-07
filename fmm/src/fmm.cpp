@@ -1091,11 +1091,32 @@ static void fmm_run_impl_p(const Kokkos::View<double*>& x, const Kokkos::View<do
             }
         }
 
+        // Mixed order (pg < p): contract the order-pg Jacobian with the order-pg acceleration a^(pg) = near field +
+        // L2P of the order-pg local expansion, not with Pass 1's a^(p). Then g = (1/m) grad W^(pg) is an exact gradient
+        // and the kick stays symplectic. Needs the near-field sums of every source, so only when the sink slice is the
+        // whole active range and no external accelerations enter.
+        const bool consistent_mixed = pg < p_pass1 && pg >= 2 && !cross_mode && !use_ext_a && !prm.accumulate_ax &&
+                                      s_i0 == i0 && s_i1 == i0 + n;
         Kokkos::parallel_for("fmm_grad_diag", n, KOKKOS_LAMBDA(int k) {
             const int orig = perm(k), i = i0 + orig;
-            const double akx = use_ext_a ? ext_ax(i) : oax(i);
-            const double aky = use_ext_a ? ext_ay(i) : oay(i);
-            const double akz = use_ext_a ? ext_az(i) : oaz(i);
+            double akx = use_ext_a ? ext_ax(i) : oax(i);
+            double aky = use_ext_a ? ext_ay(i) : oay(i);
+            double akz = use_ext_a ? ext_az(i) : oaz(i);
+            if (consistent_mixed) {
+                const int cc = leaf_of(k);
+                kc Ya[TRI_CAP];
+                reg_pos(sx(k) - cz(cc, 0), sy(k) - cz(cc, 1), sz(k) - cz(cc, 2), p, Ya);
+                const double* La = &L(cc, 0);
+                kc fx(0.0), fy(0.0), fz(0.0);
+                for (int kk = 1; kk <= p; kk++)
+                    for (int l = -kk; l <= kk; l++) {
+                        const kc Lk = getR(La, kk, l);
+                        kc dxY, dyY, dzY;
+                        grad_conjY(Ya, kk, l, dxY, dyY, dzY);
+                        fx += Lk * dxY; fy += Lk * dyY; fz += Lk * dzY;
+                    }
+                akx = ax(k) + G * fx.real(); aky = ay(k) + G * fy.real(); akz = az(k) + G * fz.real();
+            }
             const double wk = (slow_count < 0 || orig < slow_count) ? 1.0 : 0.0;
             sax(k) = akx; say(k) = aky; saz(k) = akz; sw(k) = wk;
             if (i < s_i0 || i >= s_i1) return;

@@ -31,6 +31,10 @@ ctest --test-dir build            # fmm_unit
 
 ## Provenance
 
-Copied from `rumi-cpp` at commit `5ae7fae` (2026-12-07). The files under `src/` and `tests/` are
-byte-identical to that commit; `rumi-cpp` still carries its own copy. Not included: the distributed
-(MPI, locally essential tree) driver `fmm_let.cpp`, which depends on the `rumi-cpp` domain decomposition.
+Copied from `rumi-cpp` at commit `5ae7fae` (2026-12-07). The files under `src/` and `tests/` match that
+commit, with one change in `src/fmm.cpp`: at mixed order (`p_grad < p`) the gradient pass now builds its
+dipoles from the order-`p_grad` acceleration instead of the full-order one, so the result is an exact
+gradient and the kick stays symplectic (`tests/grad_symmetry_test.cpp` fails without it). `rumi-cpp`
+does not have this change yet; the patch is in `research_notes/fmm-fsi-lean/mixed_order_symplectic.patch`.
+Not included: the distributed (MPI, locally essential tree) driver `fmm_let.cpp`, which depends on the
+`rumi-cpp` domain decomposition.

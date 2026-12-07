@@ -18,6 +18,12 @@ target_link_libraries(fmm-test fmm)
 add_test(NAME fmm_unit COMMAND fmm-test)
 set_tests_properties(fmm_unit PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1;OMP_PROC_BIND=false")
 
+# The gradient pass must return an exact gradient field, also at mixed order (symplecticity of the midpoint kick)
+add_executable(grad-symmetry-test tests/grad_symmetry_test.cpp)
+target_link_libraries(grad-symmetry-test fmm)
+add_test(NAME grad_symmetry COMMAND grad-symmetry-test)
+set_tests_properties(grad_symmetry PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1;OMP_PROC_BIND=false")
+
 file(GLOB EXAMPLES examples/*.cpp)
 foreach(ex ${EXAMPLES})
     get_filename_component(name ${ex} NAME_WE)

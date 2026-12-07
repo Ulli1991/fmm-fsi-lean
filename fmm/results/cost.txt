@@ -1,6 +1,6 @@
-cost N=20000 p=4 pg_half=2 theta=0.5 nleaf=32: acc 0.1229 s, acc+grad(p) 0.2536 s, acc+grad(p/2) 0.2387 s | step full/shift 1.02, step mixed/shift 0.98
-cost N=20000 p=8 pg_half=4 theta=0.5 nleaf=32: acc 0.2754 s, acc+grad(p) 0.5821 s, acc+grad(p/2) 0.4736 s | step full/shift 1.04, step mixed/shift 0.91
-cost N=20000 p=12 pg_half=6 theta=0.5 nleaf=32: acc 0.5811 s, acc+grad(p) 1.1995 s, acc+grad(p/2) 0.8866 s | step full/shift 1.02, step mixed/shift 0.84
-cost N=100000 p=4 pg_half=2 theta=0.5 nleaf=32: acc 0.7837 s, acc+grad(p) 1.4855 s, acc+grad(p/2) 1.4505 s | step full/shift 0.97, step mixed/shift 0.95
-cost N=100000 p=8 pg_half=4 theta=0.5 nleaf=32: acc 1.7457 s, acc+grad(p) 3.4475 s, acc+grad(p/2) 2.8448 s | step full/shift 0.99, step mixed/shift 0.88
-cost N=100000 p=12 pg_half=6 theta=0.5 nleaf=32: acc 3.5718 s, acc+grad(p) 7.1473 s, acc+grad(p/2) 5.3321 s | step full/shift 1.00, step mixed/shift 0.83
+cost N=20000 p=4 pg_half=2 theta=0.5 nleaf=32: acc 0.1234 s, acc+grad(p) 0.2604 s, acc+grad(p/2) 0.2417 s | step full/shift 1.04, step mixed/shift 0.99
+cost N=20000 p=8 pg_half=4 theta=0.5 nleaf=32: acc 0.2771 s, acc+grad(p) 0.5673 s, acc+grad(p/2) 0.4904 s | step full/shift 1.02, step mixed/shift 0.92
+cost N=20000 p=12 pg_half=6 theta=0.5 nleaf=32: acc 0.5938 s, acc+grad(p) 1.2188 s, acc+grad(p/2) 0.9323 s | step full/shift 1.02, step mixed/shift 0.86
+cost N=100000 p=4 pg_half=2 theta=0.5 nleaf=32: acc 0.7911 s, acc+grad(p) 1.5296 s, acc+grad(p/2) 1.4600 s | step full/shift 0.98, step mixed/shift 0.95
+cost N=100000 p=8 pg_half=4 theta=0.5 nleaf=32: acc 1.7876 s, acc+grad(p) 3.5422 s, acc+grad(p/2) 2.8855 s | step full/shift 0.99, step mixed/shift 0.87
+cost N=100000 p=12 pg_half=6 theta=0.5 nleaf=32: acc 3.5737 s, acc+grad(p) 7.1829 s, acc+grad(p/2) 5.5338 s | step full/shift 1.00, step mixed/shift 0.85
