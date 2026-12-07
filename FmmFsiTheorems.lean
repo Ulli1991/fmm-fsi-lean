@@ -1,6 +1,6 @@
 /-
   Operator-Splitting and Ring-Level Checks for 4th-Order FMM & Recursive HHS-FSI Integration
-  (`docs/fmm_fsi_primer.tex`, `docs/FMM_FSI_MATH.md`) in Pure Lean 4.15 (zero `sorry`,
+  (`docs/FMM_FSI_MATH.md`; write-up in `research_notes/fmm-fsi-lean/fmm_fsi_note.md`) in Pure Lean 4.15 (zero `sorry`,
   zero `Classical.choice`, zero external dependencies).
   Note: Only the degree-4 non-commutative splitting theorems (`fsi4A_bch_order4_exact`,
   `hhs_subintegrator_order4_exact`) check the full operator algebra; the remaining items check

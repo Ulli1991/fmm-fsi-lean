@@ -3,7 +3,7 @@
 Self-contained mathematical derivations, standalone production solid-harmonic FMM benchmarks, and Lean 4.15 operator/ring checks (`0 sorry`, `0 Classical.choice`, zero external dependencies) for coupling a Fast Multipole Method (`FMM` and distributed `LET-FMM`) to fourth-order forward symplectic integrators (`FSI`) and hierarchical Hamiltonian splitting (`HHS-FSI`) in `rumi-cpp`.
 
 Companion files:
-- [docs/fmm_fsi_primer.pdf](docs/fmm_fsi_primer.pdf) ([docs/fmm_fsi_primer.tex](docs/fmm_fsi_primer.tex)) — Self-contained technical note deriving the five-stage positive operator splitting, the $O(N)$ two-pass dipole FMM gradient, the 3D Hessian remainder bound ($\propto \theta^{p-1}$), two-pass plane-wave range-splitting formulas, and empirical comparisons against Omelyan (2006) / Mukherjee et al. (2023) shifted evaluations on the production solid-harmonic FMM.
+- Write-up: `research_notes/fmm-fsi-lean/fmm_fsi_note.md` (private notes repo): method, statements, production-FMM tests and literature. Draft material for the rumi code paper; the former draft paper is kept there as LaTeX.
 - [fmm/](fmm/) — Standalone production 3D solid-harmonic FMM extracted from `rumi-cpp` (`fmm/src/`), 60-check direct-summation unit suite (`fmm/tests/fmm_test.cpp`), and benchmark driver (`fmm/examples/fsi_fmm.cpp`) comparing `grad`, `com`, `shift`, `nograd`, and `direct` in `order`, `energy`, and `cost` modes.
 - [docs/FMM_FSI_MATH.md](docs/FMM_FSI_MATH.md) — Concise summary of the operator and multipole derivations.
 

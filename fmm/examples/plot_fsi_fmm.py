@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Figures for the primer from the fsi_fmm result tables in ../results."""
+"""Figures from the fsi_fmm result tables in ../results (used in research_notes/fmm-fsi-lean/fmm_fsi_note.md)."""
 import os
 import numpy as np
 import matplotlib

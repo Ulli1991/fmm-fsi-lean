@@ -1,7 +1,7 @@
 # Standalone FMM with the analytic force-gradient pass
 
 The single-rank solid-harmonic FMM of `rumi-cpp`, copied out so the statements proved in
-`../FmmFsiTheorems.lean` and `../docs/fmm_fsi_primer.tex` can be tested on the production code
+`../FmmFsiTheorems.lean` and `research_notes/fmm-fsi-lean/fmm_fsi_note.md` can be tested on the production code
 instead of a toy model. It needs only Kokkos (C++20).
 
 ## Contents
@@ -14,7 +14,7 @@ instead of a toy model. It needs only Kokkos (C++20).
 | `tests/fmm_test.cpp` | The `rumi-cpp` unit test `fmm_unit` (67 checks against direct summation, including mixed-order `p_grad < p`), unchanged. |
 | `tests/support/` | `rumi-cpp` headers that only the test needs (direct-summation kernels, time-step tree). |
 | `examples/fsi_fmm.cpp` | Fourth-order forward symplectic integrator on this FMM and classic Barnes-Hut: convergence, Cauchy self-convergence, frozen-list BH curl test, long-run energy, and mixed-order cost. |
-| `examples/plot_fsi_fmm.py`, `results/` | Result tables behind Section 8 of the primer and the script that plots them. |
+| `examples/plot_fsi_fmm.py`, `results/` | Result tables behind the tests in the research note and the script that plots them (to `../docs/figures`). |
 
 `FmmParams::geometric_centers` switches between fixed box centres (default) and cell centres of mass;
 `FmmParams::p_grad` sets the Pass-2 dipole gradient multipole order (`-1` for full `p`, or `2 <= p_grad < p`).
