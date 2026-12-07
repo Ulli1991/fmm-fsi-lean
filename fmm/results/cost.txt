@@ -1,0 +1,6 @@
+cost N=20000 p=4 theta=0.5 nleaf=32: acc 0.1631 s, acc+grad 0.3269 s (ratio 2.00); step analytic 0.4900 s, step shifted 0.4894 s, analytic/shifted 1.00
+cost N=20000 p=8 theta=0.5 nleaf=32: acc 0.3442 s, acc+grad 0.7171 s (ratio 2.08); step analytic 1.0613 s, step shifted 1.0326 s, analytic/shifted 1.03
+cost N=20000 p=12 theta=0.5 nleaf=32: acc 0.7126 s, acc+grad 1.4829 s (ratio 2.08); step analytic 2.1955 s, step shifted 2.1378 s, analytic/shifted 1.03
+cost N=100000 p=4 theta=0.5 nleaf=32: acc 0.9800 s, acc+grad 1.9166 s (ratio 1.96); step analytic 2.8966 s, step shifted 2.9399 s, analytic/shifted 0.99
+cost N=100000 p=8 theta=0.5 nleaf=32: acc 2.1333 s, acc+grad 4.3047 s (ratio 2.02); step analytic 6.4381 s, step shifted 6.3999 s, analytic/shifted 1.01
+cost N=100000 p=12 theta=0.5 nleaf=32: acc 4.5105 s, acc+grad 9.4122 s (ratio 2.09); step analytic 13.9227 s, step shifted 13.5316 s, analytic/shifted 1.03
